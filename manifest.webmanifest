@@ -1,0 +1,10 @@
+{
+  "name": "Bathoro Weather",
+  "short_name": "Bathoro Weather",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f3f7fc",
+  "theme_color": "#102e59",
+  "description": "Live weather dashboard for Mirpur Bathoro, Sindh",
+  "icons": []
+}

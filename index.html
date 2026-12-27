@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#102e59"><meta name="description" content="Live weather dashboard for Mirpur Bathoro, Sindh">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Bathoro Weather</title>
+<style>
+:root{--navy:#102e59;--blue:#3984db;--orange:#d99019;--bg:#f3f7fc;--card:#fff;--ink:#172b49;--muted:#64748b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:linear-gradient(135deg,#102e59,#1d568f);color:white;padding:22px 18px 20px;border-radius:0 0 22px 22px}
+h1{font-size:22px;margin:0 0 4px}header p{margin:0;color:#d4e5fb;font-size:13px}
+main{max-width:760px;margin:auto;padding:14px}
+.card{background:var(--card);border-radius:16px;padding:15px;margin:12px 0;box-shadow:0 3px 14px #17365d0d}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.muted{color:var(--muted);font-size:12px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat{padding:14px;border-radius:13px;background:#fff7e9}.stat.night{background:#edf5ff}
+.stat strong{display:block;font-size:29px;margin-top:5px}.hot{color:var(--orange)}.cold{color:var(--blue)}
+button,select,input{font:inherit;border:1px solid #d7e0ec;border-radius:10px;padding:10px;background:white;color:var(--ink)}
+button{cursor:pointer;font-weight:650}button:disabled{opacity:.35;cursor:not-allowed}.controls{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
+input[type=range]{width:100%;padding:0;accent-color:#2466a5}.datebig{font-size:24px;font-weight:800;margin:4px 0 12px}
+canvas{width:100%;height:230px;display:block}.legend{display:flex;gap:15px;font-size:12px;color:var(--muted)}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.days{max-height:360px;overflow:auto}.dayrow{display:grid;grid-template-columns:58px 1fr 48px 48px;gap:8px;align-items:center;padding:10px;border-bottom:1px solid #edf1f6;border-radius:8px;cursor:pointer}
+.dayrow.active{background:#eaf2fc}.bar{height:7px;background:#e7edf5;border-radius:9px;overflow:hidden}.bar span{display:block;height:100%;background:var(--orange)}
+.status{padding:10px 12px;background:#edf5ff;border-radius:10px;font-size:12px;color:#315477;line-height:1.5}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
+@media(min-width:600px){.stats{grid-template-columns:1fr 1fr}.dayrow{grid-template-columns:85px 1fr 65px 65px}}
+</style>
+</head>
+<body>
+<header><div class="row"><div><h1>☀️ BATHORO WEATHER</h1><p>Mirpur Bathoro · District Sujawal · Sindh</p></div><div>🌤️</div></div></header>
+<main>
+<section class="card">
+ <div class="row"><b>Weather dashboard</b><select id="month"></select></div>
+ <p class="muted" id="updated">Connecting to live weather service…</p>
+ <div class="stats">
+  <div class="stat"><span>☀️ Day maximum</span><strong class="hot" id="high">--°C</strong><small class="muted">Daily maximum</small></div>
+  <div class="stat night"><span>🌙 Night minimum</span><strong class="cold" id="low">--°C</strong><small class="muted">Daily minimum</small></div>
+ </div>
+ <div class="datebig" id="selectedDate">Choose a date</div>
+ <div class="controls"><button id="prev">‹ Previous</button><b id="counter">-- / --</b><button id="next">Next ›</button></div>
+ <input id="slider" type="range" min="1" max="31" value="1">
+ <div class="row muted"><span>First day</span><span>Last day</span></div>
+</section>
+<section class="card">
+ <div class="row"><b>Temperature trend</b><select id="mode"><option value="both">Day + night</option><option value="day">Day only</option><option value="night">Night only</option></select></div>
+ <canvas id="chart" width="700" height="260"></canvas>
+ <div class="legend"><span><i class="dot" style="background:#d99019"></i>Day max</span><span><i class="dot" style="background:#3984db"></i>Night min</span></div>
+</section>
+<section class="card">
+ <div class="row"><b>Daily temperature calendar</b><span class="muted">Tap a date</span></div>
+ <div class="days" id="days"></div>
+</section>
+<div class="status" id="notice">Forecast data is loaded from Open-Meteo. Forecast availability is limited to the provider's published forecast window. Dates outside that window are shown as unavailable, not guessed.</div>
+</main>
+<footer>Bathoro Weather · Temperature in °C · Weather data: Open-Meteo</footer>
+<script>
+const $=id=>document.getElementById(id);
+const lat=24.73, lon=68.26, tz='Asia/Karachi';
+let selected=1, records={}, monthDate=new Date(2027,0,1), monthDays=31;
+const today=new Date();
+const monthFmt=new Intl.DateTimeFormat('en',{month:'long',year:'numeric'});
+function key(y,m){return `${y}-${String(m+1).padStart(2,'0')}`}
+function dateKey(y,m,d){return `${key(y,m)}-${String(d).padStart(2,'0')}`}
+function setupMonths(){for(let i=-12;i<=18;i++){let d=new Date(today.getFullYear(),today.getMonth()+i,1),o=document.createElement('option');o.value=key(d.getFullYear(),d.getMonth());o.textContent=monthFmt.format(d);if(d.getFullYear()===2027&&d.getMonth()===0)o.selected=true;$('month').append(o)}}
+function setMonth(v){let [y,m]=v.split('-').map(Number);monthDate=new Date(y,m-1,1);monthDays=new Date(y,m,0).getDate();selected=Math.min(selected,monthDays);$('slider').max=monthDays;$('slider').value=selected;loadMonth()}
+async function loadMonth(){
+ records={};let y=monthDate.getFullYear(),m=monthDate.getMonth();
+ $('updated').textContent='Loading weather data…';render();
+ let start=dateKey(y,m,1),end=dateKey(y,m,monthDays);
+ try{
+  let url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=${encodeURIComponent(tz)}&forecast_days=16`;
+  let r=await fetch(url);if(!r.ok)throw Error('Forecast service unavailable');let j=await r.json();
+  j.daily.time.forEach((d,i)=>records[d]={high:j.daily.temperature_2m_max[i],low:j.daily.temperature_2m_min[i],rain:j.daily.precipitation_probability_max?.[i],code:j.daily.weather_code?.[i],source:'Live forecast'});
+  $('updated').textContent='Live forecast connection checked: '+new Date().toLocaleString();
+ }catch(e){$('updated').textContent='Could not connect to live forecast. Check internet and refresh.'}
+ // For past dates, request historical archive; never fabricate future values.
+ let now=new Date();let lastPast=new Date(Math.min(new Date(y,m,monthDays).getTime(),new Date(now.getFullYear(),now.getMonth(),now.getDate()-1).getTime()));
+ if(lastPast>=new Date(y,m,1)){
+  try{let a=dateKey(y,m,1),b=dateKey(lastPast.getFullYear(),lastPast.getMonth(),lastPast.getDate());
+   let u=`https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${a}&end_date=${b}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=${encodeURIComponent(tz)}`;
+   let rr=await fetch(u);if(rr.ok){let jj=await rr.json();jj.daily.time.forEach((d,i)=>records[d]={high:jj.daily.temperature_2m_max[i],low:jj.daily.temperature_2m_min[i],rain:null,source:'Historical observation'})}
+  }catch(e){}
+ }
+ render();
+}
+function labelCode(c){if(c==null)return 'Weather unavailable';if(c===0)return 'Sunny';if([1,2,3].includes(c))return 'Partly cloudy';if([45,48].includes(c))return 'Fog';if(c>=51&&c<=67)return 'Drizzle / rain';if(c>=71&&c<=77)return 'Snow';if(c>=80&&c<=82)return 'Rain showers';if(c>=95)return 'Thunderstorm';return 'Cloudy'}
+function render(){
+ let y=monthDate.getFullYear(),m=monthDate.getMonth(),date=dateKey(y,m,selected),r=records[date];
+ $('selectedDate').textContent=`${selected} ${monthFmt.format(monthDate)}`;$('counter').textContent=`${selected} / ${monthDays}`;
+ $('prev').disabled=selected===1;$('next').disabled=selected===monthDays;
+ $('high').textContent=r&&r.high!=null?Math.round(r.high)+'°C':'—';$('low').textContent=r&&r.low!=null?Math.round(r.low)+'°C':'—';
+ $('notice').textContent=r?`${labelCode(r.code)} · ${r.source}${r.rain!=null?' · Rain probability: '+r.rain+'%':''}. Forecasts are estimates and may change.`:'No verified weather data is available for this date yet. Future dates outside the forecast window will appear when the provider publishes them.';
+ let box=$('days');box.innerHTML='';
+ for(let d=1;d<=monthDays;d++){let k=dateKey(y,m,d),v=records[k],el=document.createElement('div');el.className='dayrow'+(d===selected?' active':'');el.innerHTML=`<b>${d} ${monthDate.toLocaleString('en',{month:'short'})}</b><div class="bar"><span style="width:${v?.high!=null?Math.max(8,Math.min(100,v.high/40*100)):0}%"></span></div><b class="hot">${v?.high!=null?Math.round(v.high)+'°':'—'}</b><b class="cold">${v?.low!=null?Math.round(v.low)+'°':'—'}</b>`;el.onclick=()=>{selected=d;$('slider').value=d;render()};box.append(el)}
+ drawChart();
+}
+function drawChart(){let c=$('chart'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);let y=monthDate.getFullYear(),m=monthDate.getMonth(),vals=Object.entries(records).filter(([k,v])=>k.startsWith(key(y,m))&&v.high!=null);let all=vals.flatMap(([k,v])=>[v.high,v.low]).filter(Number.isFinite);if(!all.length){ctx.fillStyle='#64748b';ctx.font='18px sans-serif';ctx.fillText('Waiting for weather data…',25,120);return}
+ let min=Math.floor(Math.min(...all)-2),max=Math.ceil(Math.max(...all)+2),left=42,right=w-15,top=18,bottom=h-28;
+ ctx.strokeStyle='#e4eaf2';ctx.fillStyle='#64748b';ctx.font='12px sans-serif';for(let i=0;i<5;i++){let yy=top+(bottom-top)*i/4;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();ctx.fillText(String(Math.round(max-(max-min)*i/4))+'°',4,yy+4)}
+ function line(field,color){let pts=vals.map(([k,v])=>({d:+k.slice(-2),v:v[field]})).filter(p=>Number.isFinite(p.v));if(!pts.length)return;ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();pts.forEach((p,i)=>{let x=left+(p.d-1)/(monthDays-1)*(right-left),yy=bottom-(p.v-min)/(max-min)*(bottom-top);i?ctx.lineTo(x,yy):ctx.moveTo(x,yy)});ctx.stroke();pts.forEach(p=>{let x=left+(p.d-1)/(monthDays-1)*(right-left),yy=bottom-(p.v-min)/(max-min)*(bottom-top);ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,yy,4,0,Math.PI*2);ctx.fill()})}
+ let mode=$('mode').value;if(mode!=='night')line('high','#d99019');if(mode!=='day')line('low','#3984db');
+ ctx.fillStyle='#64748b';[1,Math.ceil(monthDays/4),Math.ceil(monthDays/2),Math.ceil(monthDays*3/4),monthDays].forEach(d=>{let x=left+(d-1)/(monthDays-1)*(right-left);ctx.fillText(d,x-5,h-7)});
+}
+$('prev').onclick=()=>{selected=Math.max(1,selected-1);$('slider').value=selected;render()};
+$('next').onclick=()=>{selected=Math.min(monthDays,selected+1);$('slider').value=selected;render()};
+$('slider').oninput=e=>{selected=+e.target.value;render()};
+$('month').onchange=e=>setMonth(e.target.value);$('mode').onchange=drawChart;
+setupMonths();setMonth('2027-01');
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script>
+</body></html>
